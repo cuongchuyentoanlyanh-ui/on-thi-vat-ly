@@ -8,4 +8,4 @@ Trang web tĩnh (HTML/CSS/JS thuần, sẵn sàng chạy trên **GitHub Pages**)
   - Chấm điểm tự động đúng quy định kỳ thi TN THPT 2025–2026 (Phần I: 0,25đ/câu; Phần II: đúng 1/2/3/4 ý được 0,1/0,25/0,5/1,0đ; Phần III: 0,25đ/câu) kèm lời giải chi tiết từng câu.
 - **Flashcard (100 thẻ):** 4 chương Vật lí 12, lật thẻ 3D, trộn thẻ, đánh dấu đã thuộc (lưu trên trình duyệt).
 - **Tóm tắt lý thuyết có hình vẽ:** 4 chương đầy đủ công thức KaTeX và hình vẽ SVG minh hoạ bản chất vật lí, có mục lục và tìm kiếm nhanh.
-- **Trắc nghiệm ôn nhanh (120 câu):** 30 câu/chuyên đề, chấm ngay từng câu kèm giải thích, cho làm lại các câu sai.
+- **Trắc nghiệm ôn nhanh (220 câu):** chia 4 chuyên đề (trong đó Khí lí tưởng 80 câu, Từ trường 80 câu), chấm ngay từng câu kèm giải thích, cho làm lại các câu sai.

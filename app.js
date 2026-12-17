@@ -281,7 +281,7 @@
           <div class="ic">⚡</div>
           <h3>Trắc nghiệm ôn nhanh</h3>
           <p>${totalQZ} câu trắc nghiệm chia theo 4 phần kiến thức, chấm ngay từng câu kèm giải thích chi tiết.</p>
-          <div style="margin-top:10px"><span class="pill">4 chuyên đề · 30 câu/phần</span></div>
+          <div style="margin-top:10px"><span class="pill">4 chuyên đề · ${totalQZ} câu</span></div>
         </a>
       </section>
 
@@ -1023,14 +1023,17 @@
           <div style="margin-bottom:14px">
             <div style="font-weight:600;margin-bottom:6px">1. Chọn phần kiến thức:</div>
             <div class="seg">
-              ${TOPICS.map(t => `<button type="button" class="${topic === t.id ? 'on' : ''}" data-qtp="${t.id}">${t.name}</button>`).join('')}
+              ${TOPICS.map(t => {
+                const cnt = bank.filter(q => t.id === 'all' || q.t === t.id).length;
+                return `<button type="button" class="${topic === t.id ? 'on' : ''}" data-qtp="${t.id}">${t.name} (${cnt})</button>`;
+              }).join('')}
             </div>
           </div>
           <div style="margin-bottom:18px">
             <div style="font-weight:600;margin-bottom:6px">2. Số câu hỏi (có sẵn ${avail} câu):</div>
             <div class="seg">
-              ${[10, 20, 30].map(n => `<button type="button" class="${count === n ? 'on' : ''}" data-qcn="${n}">${n} câu</button>`).join('')}
-              <button type="button" class="${count === 999 ? 'on' : ''}" data-qcn="999">Tất cả (${avail})</button>
+              ${[10, 20, 30, 50].filter(n => n < avail).map(n => `<button type="button" class="${count === n ? 'on' : ''}" data-qcn="${n}">${n} câu</button>`).join('')}
+              <button type="button" class="${count === 999 || count >= avail ? 'on' : ''}" data-qcn="999">Tất cả (${avail})</button>
             </div>
           </div>
           <button type="button" class="btn pri" id="qz-start">Bắt đầu ôn nhanh →</button>

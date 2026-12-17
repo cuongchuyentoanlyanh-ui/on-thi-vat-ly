@@ -86,8 +86,127 @@
     return { total, p1, p1c, p2: Math.round(p2 * 100) / 100, p2detail, p3, p3c };
   }
 
-  // Export pure grading helpers for unit testing in Node if needed
-  window.__OTVL = { parseNum, checkP3, gradeExam };
+  // ==================== RANDOM EXAM GENERATOR ====================
+  let currentRandomExam = null;
+  let randomSeq = 0;
+
+  function shuffleArr(arr) {
+    const a = arr.slice();
+    for (let i = a.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [a[i], a[j]] = [a[j], a[i]];
+    }
+    return a;
+  }
+
+  function stemKey(html) {
+    return String(html || '').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim().toLowerCase().slice(0, 90);
+  }
+
+  function groupLenFromPre(preHtml) {
+    const txt = String(preHtml || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+    const head = txt.slice(0, 120);
+    const nums = head.match(/\b\d+\b/g);
+    if (/c[âa]u\s*\d+\s*,\s*(?:c[âa]u\s*)?\d+\s*v[àa]\s*(?:c[âa]u\s*)?\d+/i.test(head)) return 3;
+    if (/c[âa]u\s*(?:h[ỏo]i\s*)?\d+\s*(?:v[àa]|[-–])\s*(?:c[âa]u\s*)?\d+/i.test(head)) return 2;
+    if (nums && nums.length >= 2 && /v[àa]/i.test(head)) return Math.min(3, nums.length);
+    return 1;
+  }
+
+  function rewritePreNumbers(preHtml, startNum, len) {
+    const list = len === 2
+      ? `Câu ${startNum} và Câu ${startNum + 1}`
+      : `Câu ${startNum}, Câu ${startNum + 1} và Câu ${startNum + 2}`;
+    const body = String(preHtml || '').replace(
+      /^(?:<b>|<i>|\s)*(?:N[ộo]i dung|S[ửu] d[ụu]ng|D[ùu]ng|[ĐD][ọo]c)[^:<]*?(?:c[âa]u[^:<]*)?(?::\s*|<\/b>\s*|<\/i>\s*|<br>\s*)+/i,
+      ''
+    );
+    return `<b>Dùng thông tin sau cho ${list}:</b> ${body}`;
+  }
+
+  function extractGroups(exams, partKey) {
+    const groups = [];
+    exams.forEach(ex => {
+      const arr = ex[partKey] || [];
+      for (let i = 0; i < arr.length;) {
+        const q = arr[i];
+        const len = q.pre ? Math.min(groupLenFromPre(q.pre), arr.length - i) : 1;
+        const items = [];
+        for (let k = 0; k < len; k++) {
+          items.push({ ...arr[i + k], src: ex.title });
+        }
+        groups.push(items);
+        i += len;
+      }
+    });
+    return groups;
+  }
+
+  function pickExactGroups(groups, target) {
+    const pool = shuffleArr(groups);
+    const chosen = [];
+    const seen = new Set();
+
+    function dfs(idx, rem) {
+      if (rem === 0) return true;
+      for (let i = idx; i < pool.length; i++) {
+        const g = pool[i];
+        if (g.length > rem) continue;
+        const keys = g.map(q => stemKey(q.stem));
+        if (keys.some(k => k && seen.has(k))) continue;
+        keys.forEach(k => k && seen.add(k));
+        chosen.push(g);
+        if (dfs(i + 1, rem - g.length)) return true;
+        chosen.pop();
+        keys.forEach(k => k && seen.delete(k));
+      }
+      return false;
+    }
+
+    dfs(0, target);
+    const out = [];
+    chosen.forEach(g => {
+      const startNum = out.length + 1;
+      g.forEach((q, k) => {
+        const copy = { ...q };
+        if (k === 0 && g.length > 1 && copy.pre) {
+          copy.pre = rewritePreNumbers(copy.pre, startNum, g.length);
+        } else if (k > 0) {
+          copy.pre = '';
+        }
+        out.push(copy);
+      });
+    });
+    return out;
+  }
+
+  function generateRandomExam() {
+    const exams = window.EXAMS || [];
+    randomSeq++;
+    const p1 = pickExactGroups(extractGroups(exams, 'p1'), 18);
+    const p2Pool = shuffleArr(exams.flatMap(ex => (ex.p2 || []).map(q => ({ ...q, src: ex.title }))));
+    const p2 = [];
+    const seen2 = new Set();
+    for (const q of p2Pool) {
+      const k = stemKey(q.stem);
+      if (k && seen2.has(k)) continue;
+      if (k) seen2.add(k);
+      p2.push({ ...q });
+      if (p2.length === 4) break;
+    }
+    const p3 = pickExactGroups(extractGroups(exams, 'p3'), 6);
+    const ts = new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
+    return {
+      id: 'random',
+      isRandom: true,
+      title: `Đề ngẫu nhiên #${randomSeq} (${ts})`,
+      tag: 'Ngẫu nhiên',
+      p1, p2, p3
+    };
+  }
+
+  // Export pure helpers for unit testing in Node if needed
+  window.__OTVL = { parseNum, checkP3, gradeExam, generateRandomExam };
 
   // Global timer & active state cleanup on route change
   let timerId = null;
@@ -134,6 +253,7 @@
         <p>Hệ thống luyện đề chuẩn cấu trúc 2025–2026 (có phiếu tô trắc nghiệm, bấm giờ và chấm điểm tự động), flashcard công thức, tóm tắt lý thuyết kèm hình vẽ bản chất và trắc nghiệm ôn nhanh theo từng chuyên đề.</p>
         <div class="row" style="margin-top:18px">
           <a class="btn" href="#/de" style="background:#fff;color:var(--pri);border:0">📝 Vào phòng luyện đề</a>
+          <button type="button" class="btn" id="home-rnd" style="background:#ffd43b;color:#1e2433;border:0">🎲 Tạo đề ngẫu nhiên</button>
           <a class="btn" href="#/lythuyet" style="background:rgba(255,255,255,.16);color:#fff;border-color:rgba(255,255,255,.4)">📘 Xem lý thuyết có hình vẽ</a>
         </div>
       </section>
@@ -191,17 +311,36 @@
         </table>
       </section>
     `;
+    const hr = $('#home-rnd');
+    if (hr) hr.onclick = () => { currentRandomExam = generateRandomExam(); location.hash = '#/de/random'; };
   }
 
   // ==================== EXAM LIST ====================
   function viewExamList() {
     const exams = window.EXAMS || [];
     const scores = store.get('scores', {});
+    const rndRec = store.get('random_stats', null);
     app.innerHTML = `
       <div class="row" style="justify-content:space-between;margin-bottom:12px">
         <div>
           <h1 style="margin-bottom:2px">📝 Phòng luyện đề Vật lí</h1>
           <p class="muted" style="margin:0">Chọn đề để bắt đầu. Bạn có thể chuyển đổi linh hoạt giữa chế độ <b>chọn dưới mỗi câu</b> và <b>phiếu trả lời trắc nghiệm</b> bất cứ lúc nào.</p>
+        </div>
+      </div>
+      <div class="card" style="margin-bottom:18px;border:2px solid var(--pri);background:linear-gradient(135deg,#edf2ff,#fff)">
+        <div class="row" style="justify-content:space-between;gap:14px">
+          <div>
+            <div class="row" style="gap:8px;margin-bottom:4px">
+              <span class="pill" style="background:var(--pri);color:#fff">🎲 Đề trộn tự động</span>
+              ${rndRec ? `<span class="pill ok">Đã làm ${rndRec.count} đề · Cao nhất: ${fmtScore(rndRec.best)}đ</span>` : ''}
+            </div>
+            <h3 style="margin:4px 0">Tạo đề thi mới ngẫu nhiên chuẩn cấu trúc 2025–2026</h3>
+            <div class="muted" style="font-size:.92rem">Trộn ngẫu nhiên 18 câu Phần I + 4 câu Phần II + 6 câu Phần III từ ngân hàng ${exams.length} đề (giữ nguyên nhóm câu có chung ngữ liệu, không trùng lặp).</div>
+          </div>
+          <div class="row">
+            <button type="button" class="btn pri" id="mk-rnd-inline">🎲 Tạo &amp; làm ngay</button>
+            <button type="button" class="btn" id="mk-rnd-sheet">🎲 Tạo &amp; dùng phiếu tô</button>
+          </div>
         </div>
       </div>
       <div class="grid">
@@ -227,11 +366,21 @@
         }).join('')}
       </div>
     `;
+    const bIn = $('#mk-rnd-inline');
+    if (bIn) bIn.onclick = () => { currentRandomExam = generateRandomExam(); location.hash = '#/de/random'; };
+    const bSh = $('#mk-rnd-sheet');
+    if (bSh) bSh.onclick = () => { currentRandomExam = generateRandomExam(); location.hash = '#/de/random?mode=sheet'; };
   }
 
   // ==================== EXAM ROOM ====================
   function viewExam(examId) {
-    const exam = (window.EXAMS || []).find(e => e.id === examId);
+    let exam;
+    if (examId === 'random') {
+      if (!currentRandomExam) currentRandomExam = generateRandomExam();
+      exam = currentRandomExam;
+    } else {
+      exam = (window.EXAMS || []).find(e => e.id === examId);
+    }
     if (!exam) { location.hash = '#/de'; return; }
 
     const initMode = location.hash.includes('mode=sheet') ? 'sheet' : 'inline';
@@ -275,15 +424,20 @@
       state.paused = true;
       if (timerId) { clearInterval(timerId); timerId = null; }
       state.result = gradeExam(exam, state.ans);
-      const scores = store.get('scores', {});
-      const prev = scores[exam.id];
-      scores[exam.id] = {
-        best: prev ? Math.max(prev.best, state.result.total) : state.result.total,
-        last: state.result.total,
-        used: state.elapsed,
-        at: Date.now()
-      };
-      store.set('scores', scores);
+      if (exam.isRandom) {
+        const rs = store.get('random_stats', { count: 0, best: 0 });
+        store.set('random_stats', { count: rs.count + 1, best: Math.max(rs.best, state.result.total), last: state.result.total });
+      } else {
+        const scores = store.get('scores', {});
+        const prev = scores[exam.id];
+        scores[exam.id] = {
+          best: prev ? Math.max(prev.best, state.result.total) : state.result.total,
+          last: state.result.total,
+          used: state.elapsed,
+          at: Date.now()
+        };
+        store.set('scores', scores);
+      }
       render();
       window.scrollTo({ top: 0, behavior: 'smooth' });
     }
@@ -307,6 +461,7 @@
           ` : `
             <button type="button" class="btn pri sm" id="ex-retry">Làm lại đề này</button>
           `}
+          ${exam.isRandom ? `<button type="button" class="btn sm" id="ex-newrnd">🎲 Đề mới</button>` : ''}
         </div>
       `;
     }
@@ -350,6 +505,7 @@
 
       let html = `<div class="part-title">PHẦN I. Câu trắc nghiệm nhiều phương án lựa chọn (18 câu · 0,25đ/câu)</div>`;
       exam.p1.forEach((q, i) => {
+        if (q.pre) html += `<div class="ctx">${q.pre}</div>`;
         const picked = state.ans.p1[i];
         let badge = '';
         if (state.submitted) {
@@ -376,7 +532,7 @@
             return `<div class="${cls}" data-p1="${i}" data-v="${c}"><span class="L">${c}</span><div>${o}</div></div>`;
           }).join('')}</div>`;
         }
-        html += renderSol(q.sol) + `</div>`;
+        html += renderSol(q.sol, q.src ? `<div class="src-tag" style="margin-bottom:4px">Nguồn: ${q.src}</div>` : '') + `</div>`;
       });
 
       html += `<div class="part-title">PHẦN II. Câu trắc nghiệm đúng sai (4 câu · đúng 1/2/3/4 ý được 0,1/0,25/0,5/1,0đ)</div>`;
@@ -411,7 +567,7 @@
               </div>`;
           }
         });
-        html += renderSol(q.sol) + `</div>`;
+        html += renderSol(q.sol, q.src ? `<div class="src-tag" style="margin-bottom:4px">Nguồn: ${q.src}</div>` : '') + `</div>`;
       });
 
       html += `<div class="part-title">PHẦN III. Câu trắc nghiệm trả lời ngắn (6 câu · 0,25đ/câu)</div>`;
@@ -435,7 +591,7 @@
         } else if (state.submitted) {
           html += `<div class="muted" style="font-size:.9rem">Bạn đã tô: <b>${val || '(bỏ trống)'}</b> · Đáp án chuẩn: <b style="color:var(--ok)">${q.ans}</b></div>`;
         }
-        html += renderSol(q.sol) + `</div>`;
+        html += renderSol(q.sol, q.src ? `<div class="src-tag" style="margin-bottom:4px">Nguồn: ${q.src}</div>` : '') + `</div>`;
       });
 
       return html;
@@ -573,6 +729,13 @@
       if (submitBtn) submitBtn.onclick = () => submit(false);
       const retryBtn = $('#ex-retry');
       if (retryBtn) retryBtn.onclick = () => viewExam(examId);
+      const newRndBtn = $('#ex-newrnd');
+      if (newRndBtn) newRndBtn.onclick = () => {
+        if (!state.submitted && countAnswered() > 0 && !confirm('Tạo đề ngẫu nhiên mới? Bài đang làm sẽ bị xoá.')) return;
+        currentRandomExam = generateRandomExam();
+        if (timerId) { clearInterval(timerId); timerId = null; }
+        viewExam('random');
+      };
 
       // Jump to question from sheet
       app.querySelectorAll('[data-jump]').forEach(a => {
